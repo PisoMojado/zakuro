@@ -76,6 +76,9 @@ pub fn init_shared_page(page: &mut [u8], model: ConsoleModel, slider_3d: f32, cl
     set_slider_3d(page, slider_3d);
     // battery on the adapter, full and done charging
     page[0x85] = 1 | 5 << 2;
+    // the kernel sets bit 0 once it's up, some titles sleep in a loop till it is b4 reading the running hardware
+    // Luigi's Mansion: Dark Moon waits on it first thing, w/ it clear it never gets past its startup
+    page[0x86] = 1;
     page[0xC0] = 0; // no headset
 }
 
@@ -148,6 +151,14 @@ mod tests {
         // 150 frames, ~2.5 s
         let elapsed = last - boot;
         assert!((2500..=2510).contains(&elapsed), "{elapsed} ms");
+    }
+
+    /// titles that wait for the kernel's ready bit find it set from the start
+    #[test]
+    fn the_kernel_ready_bit_is_set() {
+        let mut page = vec![0u8; SHARED_PAGE_SIZE as usize];
+        init_shared_page(&mut page, ConsoleModel::default(), 0.0, 0);
+        assert_eq!(page[0x86] & 1, 1);
     }
 
     /// the clock starts at local time, what the console shows
