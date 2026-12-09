@@ -107,11 +107,12 @@ fn result(description: u32, summary: Summary, level: Level) -> u32 {
 }
 
 pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
+    let command = header.command_id();
     // w/o a room wireless is off, like local wireless does, unless the game already started on it in one
-    if system.services.dlp.state == NOT_INITIALIZED && system.room.as_ref().is_none_or(|room| !room.open()) {
+    // IsChild asks nothing of the wireless tho, Luigi's Mansion: Dark Moon asks it at boot and takes an error as fatal
+    if command != 0x000E && system.services.dlp.state == NOT_INITIALIZED && system.room.as_ref().is_none_or(|room| !room.open()) {
         return false;
     }
-    let command = header.command_id();
     let word = |system: &mut System, index: u32| buffer.get(&mut system.memory, index);
     match command {
         // Initialize(shared mem size, max guests, process, ...) and InitializeWithName(..., name), the child gets read from the card
@@ -530,5 +531,14 @@ mod tests {
         let (mut system, buffer) = system_with_thread();
         let (code, _) = request(&mut system, &buffer, &[0x0001_0183, 0x1000, 4, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(code, zakuro_common::result::errors::UDS_WIRELESS_OFF.0);
+    }
+
+    /// whether the title is a child is answered w/ wireless off too, a card title isn't one
+    #[test]
+    fn is_child_needs_no_room() {
+        let (mut system, buffer) = system_with_thread();
+        // IsChild(process id), the id lands where the answer goes
+        let (code, words) = request(&mut system, &buffer, &[0x000E_0040, 0x22]);
+        assert_eq!((code, words[0]), (0, 0));
     }
 }
